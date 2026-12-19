@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangman</title>
+<link rel="stylesheet" href="syncd-ui.css">
+</head>
+<body class="game">
+<main class="app app-narrow">
+  <header class="topbar"><div class="brand"><span class="brand-mark">A</span>Hangman</div><div class="meta" id="meta"></div></header>
+  <section class="card is-wide is-center" id="card">
+    <div class="kicker" id="hint"></div>
+    <svg class="board-svg is-plain" viewBox="0 0 120 130" style="--chrome: 520px" aria-hidden="true">
+      <path class="svg-line is-bold" d="M10 125h60M30 125V8h50v14"/>
+      <circle id="b0" class="svg-line is-off" cx="80" cy="34" r="12"/>
+      <path id="b1" class="svg-line is-off" d="M80 46v36"/><path id="b2" class="svg-line is-off" d="M80 56l-16 14"/><path id="b3" class="svg-line is-off" d="M80 56l16 14"/>
+      <path id="b4" class="svg-line is-off" d="M80 82l-14 22"/><path id="b5" class="svg-line is-off" d="M80 82l14 22"/>
+    </svg>
+    <div class="letters" id="word"></div>
+    <div class="chips" id="used"></div>
+    <div class="row" id="pick"></div>
+  </section>
+  <footer class="spread"><span id="say">Loading…</span><span id="right"></span></footer>
+</main>
+<script src="syncd-game.js"></script>
+<script>
+// The room guesses a word together. Each turn offers 6 letters (picked with the room's seed, at least one of them in
+// the word when any are left) and the most votes wins. Six wrong letters and the room loses.
+// Same rules as every Syncd game: state changes only from the seed and the room's results.
+// Opened on its own, you tap one of the 6 letters here instead of voting.
+var WORDS = [
+  ['Animal', 'elephant giraffe penguin dolphin kangaroo octopus squirrel hedgehog flamingo cheetah'],
+  ['Food', 'pancake spaghetti avocado burrito pretzel blueberry sandwich popcorn broccoli cupcake'],
+  ['Place', 'library airport volcano lighthouse museum stadium island desert jungle bakery'],
+  ['Thing', 'umbrella keyboard backpack telescope bicycle lantern trampoline suitcase guitar compass'],
+  ['Sport', 'football basketball tennis volleyball baseball cricket hockey badminton swimming climbing'],
+].map(function (c) { return [c[0], c[1].split(' ')]; });
+var MAX = 6, ABC = 'abcdefghijklmnopqrstuvwxyz'.split('');
+var rng, round, cat, word, guessed, wrong, offer, k, solo = false, mine = 0;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function won() { return word.split('').every(function (ch) { return guessed.indexOf(ch) >= 0; }); }
+function done() { return won() || wrong >= MAX; }
+function newRound() {
+  var c = WORDS[Math.floor(rng() * WORDS.length)];
+  cat = c[0]; word = c[1][Math.floor(rng() * c[1].length)];
+  guessed = []; wrong = 0; k = 0; nextOffer();
+}
+function nextOffer() {
+  var left = ABC.filter(function (ch) { return guessed.indexOf(ch) < 0; });
+  var hits = shuffle(left.filter(function (ch) { return word.indexOf(ch) >= 0; }));
+  var misses = shuffle(left.filter(function (ch) { return word.indexOf(ch) < 0; }));
+  var n = Math.min(hits.length, 1 + Math.floor(rng() * 3));
+  offer = shuffle(hits.slice(0, n).concat(misses.slice(0, 6 - n))).map(function (ch) { return ch.toUpperCase(); });
+}
+function pid() { return done() ? 'again-' + round : 'g-' + round + '-' + k; }
+function apply(ev) {
+  if (ev.type !== 'result' || ev.id !== pid()) return false;
+  if (done()) { round++; newRound(); mine = 0; return true; }
+  if (!offer[ev.choice]) return false;
+  var ch = offer[ev.choice].toLowerCase(), hit = word.indexOf(ch) >= 0;
+  guessed.push(ch);
+  if (hit) {
+    offer.forEach(function (o, i) { if (word.indexOf(o.toLowerCase()) >= 0) Syncd.award('a-' + round + '-' + k + '-' + i, ev.id, i, 5); });
+  } else wrong++;
+  if (solo && hit) mine += 5;
+  k++;
+  if (won()) Syncd.say('end-' + round, 'The room got it: ' + word.toUpperCase() + '!');
+  else if (wrong >= MAX) Syncd.say('end-' + round, 'Out of guesses. The word was ' + word.toUpperCase() + '.');
+  else nextOffer();
+  return true;
+}
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function render(voting) {
+  for (var i = 0; i < MAX; i++) document.getElementById('b' + i).setAttribute('class', 'svg-line ' + (i < wrong ? 'is-bold' : 'is-off'));
+  document.getElementById('meta').textContent = 'Word ' + (round + 1);
+  document.getElementById('hint').textContent = cat + ' · ' + word.length + ' letters';
+  var w = document.getElementById('word'); w.innerHTML = '';
+  word.split('').forEach(function (ch) {
+    var known = guessed.indexOf(ch) >= 0;
+    w.appendChild(el('div', 'letter' + (known ? ' is-shown' : wrong >= MAX ? ' is-missed' : ''), known || wrong >= MAX ? ch.toUpperCase() : ''));
+  });
+  var used = document.getElementById('used'); used.innerHTML = '';
+  guessed.forEach(function (ch) { used.appendChild(el('span', 'chip ' + (word.indexOf(ch) >= 0 ? 'is-good' : 'is-bad'), ch.toUpperCase())); });
+  // Alone: the offered letters (or Next word) are buttons here. In a room they're a vote in the chat.
+  var pick = document.getElementById('pick'); pick.innerHTML = '';
+  if (solo) {
+    if (done()) { var nb = el('button', 'primary big', 'Next word'); nb.onclick = function () { answer(0); }; pick.appendChild(nb); }
+    else offer.forEach(function (o, i) { var b = el('button', 'square', o); b.onclick = function () { answer(i); }; pick.appendChild(b); });
+  }
+  var say = document.getElementById('say'), right = document.getElementById('right');
+  say.className = ''; say.innerHTML = ''; right.innerHTML = '';
+  if (won()) { say.className = 'good'; say.textContent = 'You got it!'; }
+  else if (wrong >= MAX) { say.className = 'bad'; say.textContent = 'Out of guesses.'; }
+  else if (voting && !solo) { var v = el('span', 'pill'); v.appendChild(el('span', 'live')); v.appendChild(document.createTextNode('Vote for a letter in the chat')); say.appendChild(v); }
+  else say.textContent = solo ? 'Pick a letter' : '';
+  var lives = el('span', 'pill', 'Guesses left '); lives.appendChild(el('b', '', String(MAX - wrong)));
+  right.appendChild(lives);
+  if (solo) { var sc = el('span', 'pill', 'Score '); sc.appendChild(el('b', '', String(mine))); right.appendChild(document.createTextNode(' ')); right.appendChild(sc); }
+}
+// Alone (no room): tapping a letter stands in for the room's vote.
+function answer(i) { onEvent({ type: 'result', id: pid(), choice: i, option: '', counts: [] }); }
+function ask() {
+  if (solo) return;
+  if (done()) return Syncd.poll(pid(), 'Another word?', ['Next word'], { first: true, seconds: 120 });
+  Syncd.poll(pid(), 'Hangman: which letter?', offer, { seconds: 15 });
+}
+function onEvent(ev) {
+  if (ev.type === 'poll') render(true);
+  else if (apply(ev)) { render(false); ask(); }
+}
+Syncd.start({
+  onInit: function (info) {
+    solo = !info.inRoom; rng = mulberry32(info.seed); round = 0; newRound();
+    info.events.forEach(apply);
+    render(info.inRoom); ask();
+  },
+  onEvent: onEvent,
+});
+</script>
+</body>
+</html>
