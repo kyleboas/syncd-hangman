@@ -6,7 +6,7 @@
 <title>Hangman</title>
 <link rel="stylesheet" href="syncd-ui.css">
 </head>
-<body class="game">
+<body class="game skinned skin-hangman">
 <main class="app app-narrow">
   <header class="topbar"><div class="brand">Hangman</div><div class="meta" id="meta"></div></header>
   <section class="card is-wide is-center" id="card">
@@ -117,6 +117,22 @@ Syncd.start({
     render(info.inRoom); ask();
   },
   onEvent: onEvent,
+});
+</script>
+<script src="help.js"></script>
+<script>
+Help.start({
+  id: 'hangman',
+  title: 'Hangman',
+  steps: [
+    { text: 'Everyone works together to guess a secret word, one letter at a time. A hint, like Animal, shows above it.',
+      word: { category: 'Animal', word: 'PENGUIN', guesses: 'ESNGTUPI' } },
+    { text: 'Each turn, you vote in the chat for one of 6 letters. The letter with the most votes gets guessed. If you picked a letter that’s in the word, you get 5 points.',
+      vote: { question: 'Pick a letter', options: ['T', 'N', 'Q', 'G', 'B', 'Z'], counts: [1, 3, 0, 1, 0, 0], right: [1, 3], pick: 1, points: 5, say: ['N is in the word: +5 points.', ''] } },
+    { text: 'Now you try. The word is P _ N G U _ N. Tap a letter you think is in it.',
+      vote: { question: 'Pick a letter', options: ['E', 'A', 'O', 'R', 'K', 'Y'], counts: [2, 1, 1, 0, 0, 1], right: [0], try: true, points: 5, say: ['E is in the word: +5 points.', 'Not in the word. The green one was.'] } },
+    { text: 'Guess the whole word to win. If 6 wrong letters get picked, everyone loses.' },
+  ],
 });
 </script>
 </body>
